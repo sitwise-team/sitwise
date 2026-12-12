@@ -421,6 +421,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--results", type=Path, default=PUBLIC_POSTURE_RESULTS)
     parser.add_argument("--confusion", type=Path, default=PUBLIC_CONFUSION_RESULTS)
+    parser.add_argument(
+        "--merge-forward",
+        action="store_true",
+        help="Merge SitWise-Desk kambur into one_egik for 3-class evaluation.",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -430,11 +435,25 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
 
-    notes = [
-        *skipped,
-        "trained on MultiPosture (TLB excluded; kambur absent in MultiPosture)",
-        "tested on SitWise-Desk",
-    ]
+    if args.merge_forward:
+        test_rows = [
+            {
+                **row,
+                "label": "one_egik" if row["label"] == "kambur" else row["label"],
+            }
+            for row in test_rows
+        ]
+        notes = [
+            *skipped,
+            "trained on MultiPosture (TLB excluded)",
+            "tested on SitWise-Desk with kambur merged into one_egik (3-class)",
+        ]
+    else:
+        notes = [
+            *skipped,
+            "trained on MultiPosture (TLB excluded; kambur absent in MultiPosture)",
+            "tested on SitWise-Desk",
+        ]
     rows = evaluate_public_on_sitwise(
         train_rows,
         test_rows,
