@@ -7,8 +7,11 @@ import { useMediaPipe } from './hooks/useMediaPipe';
 import { useMetricsUpload } from './hooks/useMetricsUpload';
 import { useRecording } from './hooks/useRecording';
 
+import { deskAdvice } from './deskAdvice';
+import { Dashboard } from './Dashboard';
 import { POSTURE_TEXT, predictModel, ruleSentence } from './modelRunner';
 import type { PanelDay } from './panel';
+import { SettingsScreen } from './Settings';
 
 /**
  * SW-007 iskelet arayüzü ve SW-008 MediaPipe FPS / çıkarım ölçümü.
@@ -58,7 +61,7 @@ export function App() {
       ? ruleSentence(neckRatio, shoulderTilt, noseShoulderDrop, calibration.profile?.noseShoulderDropMean ?? null)
       : null;
 
-  const [view, setView] = useState<'panel' | 'live'>('panel');
+  const [view, setView] = useState<'panel' | 'live' | 'settings'>('panel');
   const [panelDay, setPanelDay] = useState<PanelDay | null>(null);
   const [panelNote, setPanelNote] = useState<string | null>(null);
   const loadTodayRef = useRef(upload.loadToday);
@@ -106,6 +109,9 @@ export function App() {
           <button type="button" onClick={() => setView('live')}>
             Ölçüm
           </button>
+          <button type="button" onClick={() => setView('settings')}>
+            Ayarlar
+          </button>
           <span className={`pill ${paused ? 'pill-warn' : 'pill-ok'}`}>{paused ? 'Duraklatıldı' : 'İzleniyor'}</span>
           <button onClick={togglePause}>{paused ? 'Devam et' : 'Duraklat'}</button>
         </div>
@@ -120,7 +126,8 @@ export function App() {
           onOpenLive={() => setView('live')}
         />
       )}
-      <main className={view === 'panel' ? 'layout live-kept' : 'layout'}>
+      {view === 'settings' && <SettingsScreen settings={settings} onToggleAutoStart={() => void toggleAutoStart()} />}
+      <main className={view === 'live' ? 'layout' : 'layout live-kept'}>
         <section className="stage">
           <div className="video-wrap">
             <video ref={videoRef} className="mirror" playsInline muted />

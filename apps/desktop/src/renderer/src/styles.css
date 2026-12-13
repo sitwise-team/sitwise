@@ -132,6 +132,34 @@ body {
   margin: 8px 2px;
 }
 
+.mode-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.mode-row button {
+  flex: 1;
+  min-height: 44px;
+}
+
+.mode-row button[aria-checked='true'] {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border-color: var(--ok-fg);
+  font-weight: 700;
+}
+
+.privacy-card p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.banner p {
+  margin: 4px 0 0;
+}
+
 .side {
   display: flex;
   flex-direction: column;
