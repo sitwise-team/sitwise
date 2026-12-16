@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react';
 import type { AppSettings } from '../../shared/ipc';
+import {
+  BREAK_MODE_LABEL,
+  createBreakPolicyState,
+  formatMmSs,
+  skipBreak,
+  startBreak,
+  stepBreakPolicy,
+  switchBreakMode,
+  targetFocusSec,
+  type BreakMode,
+  type BreakPolicyState,
+} from './breakPolicy';
 import type { CalibrationSample } from './calibration';
 import { useCalibration } from './hooks/useCalibration';
 import { useCamera } from './hooks/useCamera';
@@ -27,6 +39,7 @@ export function App() {
     ear,
     blinksInLastMinute,
   } = useMediaPipe(videoRef, cameraStatus === 'live');
+  const [breakState, setBreakState] = useState<BreakPolicyState>(() => createBreakPolicyState('smart'));
   const live = ready && cameraStatus === 'live';
   const sample: CalibrationSample | null =
     live && neckRatio != null && shoulderTilt != null && distanceCm != null && noseShoulderDrop != null
@@ -43,9 +56,25 @@ export function App() {
   );
 
   useEffect(() => {
-    void window.sitwise.getSettings().then(setSettings);
+    void window.sitwise.getSettings().then((loaded) => {
+      setSettings(loaded);
+      setBreakState((prev) => switchBreakMode(prev, loaded.breakMode));
+    });
     return window.sitwise.onPausedChanged((p) => setSettings((s) => (s ? { ...s, paused: p } : s)));
   }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setBreakState((prev) =>
+        stepBreakPolicy(prev, {
+          dtSec: 1,
+          fatigueScore: 0,
+          active: !paused && cameraStatus === 'live',
+        }),
+      );
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [cameraStatus, paused]);
 
   const guess =
     live && neckRatio != null && shoulderTilt != null && noseShoulderDrop != null && distanceCm != null
@@ -58,6 +87,12 @@ export function App() {
 
   const togglePause = async () => setSettings(await window.sitwise.setPaused(!paused));
   const toggleAutoStart = async () => settings && setSettings(await window.sitwise.setAutoStart(!settings.autoStart));
+  const changeBreakMode = async (mode: BreakMode) => {
+    const updated = await window.sitwise.setBreakMode(mode);
+    setSettings(updated);
+    setBreakState((prev) => switchBreakMode(prev, updated.breakMode));
+  };
+  const focusTargetSec = targetFocusSec(breakState, 0);
 
   return (
     <div className="app">
@@ -285,6 +320,48 @@ export function App() {
               <dd>{upload.pending}</dd>
             </dl>
             <p className="small">{upload.note}</p>
+          </section>
+          <section className="card">
+            <h2>Mola Politikası (SW-054)</h2>
+            <p className="muted small">{breakState.reason}</p>
+            <div className="stack" style={{ marginTop: 8 }}>
+              <label className="small">
+                Mod:
+                <select
+                  value={settings?.breakMode ?? breakState.mode}
+                  onChange={(event) => void changeBreakMode(event.target.value === 'pomodoro' ? 'pomodoro' : 'smart')}
+                  aria-label="Mola modu"
+                  style={{ marginLeft: 8 }}
+                >
+                  <option value="smart">{BREAK_MODE_LABEL.smart}</option>
+                  <option value="pomodoro">{BREAK_MODE_LABEL.pomodoro}</option>
+                </select>
+              </label>
+            </div>
+            <dl className="metrics" style={{ marginTop: 8 }}>
+              <dt>Durum</dt>
+              <dd>
+                {breakState.phase === 'break'
+                  ? `Mola (${formatMmSs(breakState.breakRemainingSec)})`
+                  : breakState.phase === 'due'
+                    ? 'Mola zamanı'
+                    : `Odak (${formatMmSs(breakState.focusElapsedSec)} / ${formatMmSs(focusTargetSec)})`}
+              </dd>
+              <dt>Tamamlanan mola</dt>
+              <dd>{breakState.completedBreaks}</dd>
+            </dl>
+            <div className="topbar-actions" style={{ marginTop: 10 }}>
+              {breakState.phase !== 'break' && (
+                <button type="button" onClick={() => setBreakState((prev) => startBreak(prev))}>
+                  Molayı başlat
+                </button>
+              )}
+              {breakState.phase === 'due' && (
+                <button type="button" onClick={() => setBreakState((prev) => skipBreak(prev))}>
+                  5 dk ertele
+                </button>
+              )}
+            </div>
           </section>
           <section className="card">
             <h2>Arka plan</h2>
