@@ -1,11 +1,15 @@
 import { earFromFace } from './blink';
 import { distanceCmFromFace } from './distance';
+import { marFromFace, noseFromFace } from './fatigue';
 import { postureFromLandmarks, type LandmarkPoint, type PostureMetrics } from './posture';
 
 /** One frame of the numbers the rest of the app reads. */
 export type FrameFeatures = PostureMetrics & {
   distanceCm: number | null;
   ear: number | null;
+  mar: number | null;
+  noseX: number | null;
+  noseY: number | null;
 };
 
 /**
@@ -21,11 +25,15 @@ export function featuresFromFrame(
   videoHeight: number,
 ): FrameFeatures {
   const posture = postureFromLandmarks(poseLandmarks);
+  const nose = noseFromFace(faceLandmarks);
   return {
     neckRatio: posture.neckRatio,
     shoulderTilt: posture.shoulderTilt,
     noseShoulderDrop: posture.noseShoulderDrop,
     distanceCm: distanceCmFromFace(faceLandmarks, videoWidth, videoHeight),
     ear: earFromFace(faceLandmarks),
+    mar: marFromFace(faceLandmarks),
+    noseX: nose?.x ?? null,
+    noseY: nose?.y ?? null,
   };
 }

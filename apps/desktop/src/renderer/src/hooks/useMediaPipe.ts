@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FaceLandmarker, FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { blinksInLastMinute, emptyBlinkMemory, observeBlink, type BlinkMemory } from '../blink';
+import {
+  assessFatigue,
+  emptyFatigueMemory,
+  observeFatigueSample,
+  type FatigueAssessment,
+  type FatigueMemory,
+} from '../fatigue';
 import { featuresFromFrame } from '../features';
 
 const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm';
@@ -21,6 +28,7 @@ export type MediaPipeState = {
   frameSeq: number;
   ear: number | null;
   blinksInLastMinute: number;
+  fatigue: FatigueAssessment;
   ready: boolean;
   error: string | null;
 };
@@ -37,6 +45,7 @@ const initialState: MediaPipeState = {
   frameSeq: 0,
   ear: null,
   blinksInLastMinute: 0,
+  fatigue: assessFatigue(emptyFatigueMemory()),
   ready: false,
   error: null,
 };
@@ -50,6 +59,7 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
   const faceRef = useRef<FaceLandmarker | null>(null);
   const poseRef = useRef<PoseLandmarker | null>(null);
   const blinkRef = useRef<BlinkMemory>(emptyBlinkMemory);
+  const fatigueRef = useRef<FatigueMemory>(emptyFatigueMemory());
   const timestampRef = useRef(0);
 
   useEffect(() => {
@@ -140,6 +150,16 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
           video.videoHeight,
         );
         blinkRef.current = observeBlink(blinkRef.current, features.ear, now);
+        const blinks = blinksInLastMinute(blinkRef.current);
+        fatigueRef.current = observeFatigueSample(fatigueRef.current, {
+          tMs: now,
+          ear: features.ear,
+          mar: features.mar,
+          noseX: features.noseX,
+          noseY: features.noseY,
+          blinksInLastMinute: blinks,
+        });
+        const fatigue = assessFatigue(fatigueRef.current);
         setState((s) => ({
           ...s,
           fps: frames > 0 ? (frames * 1000) / (now - windowStart) : 0,
@@ -152,7 +172,8 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
           noseShoulderDrop: features.noseShoulderDrop,
           frameSeq: s.frameSeq + 1,
           ear: features.ear,
-          blinksInLastMinute: blinksInLastMinute(blinkRef.current),
+          blinksInLastMinute: blinks,
+          fatigue,
         }));
         if (now - windowStart >= 1000) {
           frames = 0;
