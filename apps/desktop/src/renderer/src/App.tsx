@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '../../shared/ipc';
 import type { CalibrationSample } from './calibration';
+import { compareFatigueWithSelfReport, FATIGUE_LEVEL_TEXT } from './fatigue';
 import { useCalibration } from './hooks/useCalibration';
 import { useCamera } from './hooks/useCamera';
 import { useMediaPipe } from './hooks/useMediaPipe';
@@ -28,7 +29,9 @@ export function App() {
     frameSeq,
     ear,
     blinksInLastMinute,
+    fatigue,
   } = useMediaPipe(videoRef, cameraStatus === 'live');
+  const [selfFatigueRating, setSelfFatigueRating] = useState<number | null>(null);
   const live = ready && cameraStatus === 'live';
   const sample: CalibrationSample | null =
     live && neckRatio != null && shoulderTilt != null && distanceCm != null && noseShoulderDrop != null
@@ -89,6 +92,8 @@ export function App() {
 
   const togglePause = async () => setSettings(await window.sitwise.setPaused(!paused));
   const toggleAutoStart = async () => settings && setSettings(await window.sitwise.setAutoStart(!settings.autoStart));
+  const fatigueComparison =
+    selfFatigueRating != null ? compareFatigueWithSelfReport(fatigue.score, selfFatigueRating) : null;
 
   return (
     <div className="app">
@@ -336,6 +341,41 @@ export function App() {
               <dd>{upload.pending}</dd>
             </dl>
             <p className="small">{upload.note}</p>
+          </section>
+          <section className="card">
+            <h2>Yorgunluk (SW-053)</h2>
+            <dl className="metrics">
+              <dt>Skor (0–100)</dt>
+              <dd>
+                {live ? `${fatigue.score} / 100 · ${FATIGUE_LEVEL_TEXT[fatigue.level]}` : '—'}
+              </dd>
+              <dt>PERCLOS</dt>
+              <dd>{live ? `${(fatigue.features.perclos * 100).toFixed(1)}%` : '—'}</dd>
+              <dt>Esneme (1 dk)</dt>
+              <dd>{live ? fatigue.features.yawns : '—'}</dd>
+            </dl>
+            <p className="muted small" style={{ marginTop: 10 }}>
+              Gün sonu öz bildirim (1 = çok dinç, 5 = çok yorgun):
+            </p>
+            <div className="topbar-actions" style={{ marginTop: 6 }}>
+              {[1, 2, 3, 4, 5].map((rating) => (
+                <button
+                  key={rating}
+                  type="button"
+                  onClick={() => setSelfFatigueRating(rating)}
+                  aria-pressed={selfFatigueRating === rating}
+                >
+                  {rating}
+                </button>
+              ))}
+            </div>
+            {fatigueComparison && (
+              <p className="small" style={{ marginTop: 8 }}>
+                Model: {fatigueComparison.modelScore}/100 · Öz bildirim: {fatigueComparison.selfReportRating}/5 (
+                {fatigueComparison.selfReportScore}/100) · Fark:{' '}
+                {fatigueComparison.delta >= 0 ? `+${fatigueComparison.delta}` : fatigueComparison.delta}
+              </p>
+            )}
           </section>
           <section className="card">
             <h2>Arka plan</h2>
