@@ -9,6 +9,7 @@ export const IPC = {
   pausedChanged: 'monitoring:paused-changed',
   saveRecording: 'recording:save',
   deleteRecording: 'recording:delete',
+  exportTestSession: 'recording:export-test-locked',
 } as const;
 
 export interface AppSettings {
@@ -30,4 +31,6 @@ export interface SitWiseApi {
   /** Writes one CSV of numbers. The renderer cannot choose a folder or send a camera frame. */
   saveRecording(filename: string, csv: string): Promise<{ path: string }>;
   deleteRecording(filename: string): Promise<void>;
+  /** Exports one single-session numeric CSV into the read-only test_locked/ folder. */
+  exportTestSession(filename: string, csv: string): Promise<{ path: string; locked: boolean }>;
 }

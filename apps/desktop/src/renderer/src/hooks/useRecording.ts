@@ -11,6 +11,7 @@ import {
   type RecordingRow,
   type SessionMeta,
 } from '../recording';
+import { validateTestSessionExport } from '../testExport';
 
 export type RecordingPhase = 'idle' | 'running' | 'saved';
 
@@ -23,6 +24,7 @@ export function useRecording(live: boolean, features: ComputedFeatures | null) {
   const rowsRef = useRef<RecordingRow[]>([]);
   const startedRef = useRef<number | null>(null);
   const savingRef = useRef(false);
+  const savedCsvRef = useRef<{ filename: string; csv: string } | null>(null);
   const [phase, setPhase] = useState<RecordingPhase>('idle');
   const [personCode, setPersonCode] = useState('P01');
   const [session, setSession] = useState('S01');
@@ -31,6 +33,7 @@ export function useRecording(live: boolean, features: ComputedFeatures | null) {
   const [light, setLight] = useState<SessionMeta['light']>('iyi');
   const [elapsedMs, setElapsedMs] = useState(0);
   const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [lockedPath, setLockedPath] = useState<string | null>(null);
   const [rowCount, setRowCount] = useState(0);
   const [note, setNote] = useState('Kayıt bitince tek bir CSV yazılır. Görüntü yazılmaz.');
 
@@ -47,8 +50,11 @@ export function useRecording(live: boolean, features: ComputedFeatures | null) {
     const current = meta();
     const filename = recordingFilename(current, localDay(new Date()));
     try {
-      const saved = await window.sitwise.saveRecording(filename, toCsv(current, rows));
+      const csv = toCsv(current, rows);
+      const saved = await window.sitwise.saveRecording(filename, csv);
+      savedCsvRef.current = { filename, csv };
       setSavedPath(saved.path);
+      setLockedPath(null);
       setRowCount(rows.length);
       setPhase('saved');
       setNote('Kayıt duruyor. Cetvel adımında 40, 60 ve 80 yazıldı. Dosyada görüntü yok.');
@@ -97,7 +103,9 @@ export function useRecording(live: boolean, features: ComputedFeatures | null) {
     rowsRef.current = [];
     startedRef.current = Date.now();
     savingRef.current = false;
+    savedCsvRef.current = null;
     setSavedPath(null);
+    setLockedPath(null);
     setRowCount(0);
     setElapsedMs(0);
     setPhase('running');
@@ -118,10 +126,28 @@ export function useRecording(live: boolean, features: ComputedFeatures | null) {
     const filename = savedPath.split(/[/\\]/).pop();
     if (!filename) return;
     await window.sitwise.deleteRecording(filename);
+    savedCsvRef.current = null;
     setSavedPath(null);
     setRowCount(0);
     setPhase('idle');
     setNote('Oturum dosyası silindi. Bu kayıt kullanılmayacak.');
+  };
+
+  const exportLocked = async () => {
+    const payload = savedCsvRef.current;
+    if (!payload) return;
+    const check = validateTestSessionExport(payload.filename, payload.csv);
+    if (!check.ok) {
+      setNote(check.message);
+      return;
+    }
+    try {
+      const exported = await window.sitwise.exportTestSession(payload.filename, payload.csv);
+      setLockedPath(exported.path);
+      setNote(`Test oturumu test_locked/ klasörüne salt-okunur kilitlendi (${check.rowCount} satır).`);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'Test oturumu dışa aktarılamadı.');
+    }
   };
 
   return {
@@ -141,11 +167,13 @@ export function useRecording(live: boolean, features: ComputedFeatures | null) {
     stepCount: RECORDING_STEPS.length,
     secondsLeft: secondsLeftInStep(elapsedMs),
     savedPath,
+    lockedPath,
     rowCount,
     note,
     start,
     cancel,
     removeSaved,
+    exportLocked,
     canStart: live && phase !== 'running',
   };
 }

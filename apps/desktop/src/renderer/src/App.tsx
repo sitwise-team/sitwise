@@ -231,6 +231,9 @@ export function App() {
                 {recording.rowCount} satır. {recording.savedPath}
               </p>
             )}
+            {recording.lockedPath && (
+              <p className="small">Kilitli test CSV: {recording.lockedPath}</p>
+            )}
             <p className="small">{recording.note}</p>
             <div className="topbar-actions" style={{ marginTop: 10 }}>
               {recording.phase === 'running' ? (
@@ -243,9 +246,14 @@ export function App() {
                 </button>
               )}
               {recording.phase === 'saved' && (
-                <button type="button" onClick={() => void recording.removeSaved()}>
-                  Dosyayı sil
-                </button>
+                <>
+                  <button type="button" onClick={() => void recording.exportLocked()} disabled={recording.lockedPath != null}>
+                    {recording.lockedPath ? 'test_locked/ klasöründe kilitli' : 'Test oturumunu dışa aktar (test_locked/)'}
+                  </button>
+                  <button type="button" onClick={() => void recording.removeSaved()}>
+                    Dosyayı sil
+                  </button>
+                </>
               )}
             </div>
           </section>
