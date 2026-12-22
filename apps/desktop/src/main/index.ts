@@ -25,6 +25,7 @@ import { join, normalize, relative, resolve, sep } from 'node:path';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { IPC, type AppSettings } from '../shared/ipc';
+import { DEFAULT_MASCOT_LOOK, parseMascotLook, type MascotLook } from '../shared/mascotLook';
 import { parseMiniState, type MiniState } from '../shared/miniIndicator';
 import { isPostureAlertKind, POSTURE_ALERT_TEXT } from '../shared/postureAlert';
 
@@ -43,11 +44,13 @@ let isQuitting = false;
 let paused = false;
 let breakMode: 'smart' | 'pomodoro' = 'smart';
 let miniIndicator = true;
+let mascotLook: MascotLook = { ...DEFAULT_MASCOT_LOOK };
 let miniState: MiniState = { tone: 'idle' };
 
 type StoredSettings = {
   breakMode: 'smart' | 'pomodoro';
   miniIndicator: boolean;
+  mascotLook: MascotLook;
 };
 
 function settingsPath(): string {
@@ -59,19 +62,21 @@ function loadStoredSettings(): StoredSettings {
     const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as {
       breakMode?: unknown;
       miniIndicator?: unknown;
+      mascotLook?: unknown;
     };
     return {
       breakMode: raw.breakMode === 'pomodoro' ? 'pomodoro' : 'smart',
       miniIndicator: raw.miniIndicator !== false,
+      mascotLook: parseMascotLook(raw.mascotLook),
     };
   } catch {
-    return { breakMode: 'smart', miniIndicator: true };
+    return { breakMode: 'smart', miniIndicator: true, mascotLook: { ...DEFAULT_MASCOT_LOOK } };
   }
 }
 
 function saveStoredSettings(): void {
   mkdirSync(app.getPath('userData'), { recursive: true });
-  writeFileSync(settingsPath(), JSON.stringify({ breakMode, miniIndicator }), 'utf8');
+  writeFileSync(settingsPath(), JSON.stringify({ breakMode, miniIndicator, mascotLook }), 'utf8');
 }
 const startedHidden =
   process.argv.includes(HIDDEN_FLAG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
@@ -109,6 +114,7 @@ async function onReady(): Promise<void> {
   const stored = loadStoredSettings();
   breakMode = stored.breakMode;
   miniIndicator = stored.miniIndicator;
+  mascotLook = stored.mascotLook;
 
   createWindow();
   createMiniWindow();
@@ -325,6 +331,7 @@ function currentSettings(): AppSettings {
     platform: process.platform,
     breakMode,
     miniIndicator,
+    mascotLook,
   };
 }
 
@@ -338,6 +345,14 @@ function setMiniIndicator(enabled: boolean): AppSettings {
   miniIndicator = enabled;
   saveStoredSettings();
   syncMiniWindow();
+  return currentSettings();
+}
+
+function setMascotLook(value: unknown): AppSettings {
+  mascotLook = parseMascotLook(value);
+  saveStoredSettings();
+  miniWindow?.webContents.send(IPC.mascotLookChanged, mascotLook);
+  mainWindow?.webContents.send(IPC.mascotLookChanged, mascotLook);
   return currentSettings();
 }
 
@@ -429,6 +444,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.setAutoStart, (_e, enabled: unknown) => setAutoStart(enabled === true));
   ipcMain.handle(IPC.setBreakMode, (_e, mode: unknown) => setBreakMode(mode === 'pomodoro' ? 'pomodoro' : 'smart'));
   ipcMain.handle(IPC.setMiniIndicator, (_e, enabled: unknown) => setMiniIndicator(enabled === true));
+  ipcMain.handle(IPC.setMascotLook, (_e, look: unknown) => setMascotLook(look));
   ipcMain.handle(IPC.setPaused, (_e, value: unknown) => setPaused(value === true));
   ipcMain.handle(IPC.updateMiniState, (_e, state: unknown) => updateMiniState(state));
   ipcMain.handle(IPC.openFromMini, () => showWindow());
