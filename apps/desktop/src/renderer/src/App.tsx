@@ -530,7 +530,7 @@ export function App() {
                   <p className="small">{upload.note}</p>
                 </section>
                 <section className="card">
-                  <h2>Yorgunluk (SW-053)</h2>
+                  <h2>Yorgunluk</h2>
                   <dl className="metrics">
                     <dt>Skor (0–100)</dt>
                     <dd>{live ? `${fatigue.score} / 100 · ${FATIGUE_LEVEL_TEXT[fatigue.level]}` : '—'}</dd>
@@ -563,7 +563,7 @@ export function App() {
                   )}
                 </section>
                 <section className="card">
-                  <h2>Mola Politikası (SW-054)</h2>
+                  <h2>Mola</h2>
                   <p className="muted small">{breakState.reason}</p>
                   <div className="stack" style={{ marginTop: 8 }}>
                     <label className="small">
