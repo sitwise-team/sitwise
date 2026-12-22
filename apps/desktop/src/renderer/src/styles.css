@@ -132,6 +132,34 @@ body {
   margin: 8px 2px;
 }
 
+.mode-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.mode-row button {
+  flex: 1;
+  min-height: 44px;
+}
+
+.mode-row button[aria-checked='true'] {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border-color: var(--ok-fg);
+  font-weight: 700;
+}
+
+.privacy-card p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.banner p {
+  margin: 4px 0 0;
+}
+
 .side {
   display: flex;
   flex-direction: column;
@@ -451,4 +479,76 @@ code {
 .hour-stack .empty,
 .swatch.empty {
   background: #d9d6cf;
+}
+
+.calendar-card,
+.fatigue-card {
+  background: #fff;
+  border: 2px solid #c9c6bf;
+  border-radius: 20px;
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calendar-head,
+.calendar-week,
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.calendar-head {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+
+.calendar-head strong {
+  text-align: center;
+}
+
+.calendar-week {
+  font-size: 12px;
+  text-align: center;
+}
+
+.calendar-day,
+.calendar-empty {
+  min-height: 36px;
+}
+
+.calendar-day.marked {
+  border-color: #2e8b57;
+}
+
+.calendar-day.selected {
+  background: #d9f2ec;
+  border-color: #0f5e57;
+  font-weight: 700;
+}
+
+.fatigue-row {
+  display: flex;
+  gap: 8px;
+}
+
+.fatigue-row button {
+  flex: 1;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.fatigue-row button[aria-checked='true'] {
+  background: #d9f2ec;
+  border-color: #0f5e57;
+  font-weight: 700;
+}
+
+.fatigue-row span {
+  font-size: 12px;
 }

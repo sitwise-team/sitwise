@@ -137,6 +137,49 @@ export async function fetchDailySummary(
   return getJson<DailySummaryBody>(baseUrl, `/api/v1/summaries/daily?date=${date}`, token);
 }
 
+export type RangeSummaryRow = DailySummaryBody & { date: string };
+
+export async function fetchRangeSummaries(
+  baseUrl: string,
+  token: string,
+  start: string,
+  end: string,
+): Promise<{ ok: true; summaries: RangeSummaryRow[] } | ApiFailure> {
+  const result = await getJson<{ summaries: RangeSummaryRow[]; total: number }>(
+    baseUrl,
+    `/api/v1/summaries/range?start=${start}&end=${end}`,
+    token,
+  );
+  if (!result.ok) return result;
+  return { ok: true, summaries: result.body.summaries };
+}
+
+export type FatigueReportRow = { date: string; score: number };
+
+export async function postFatigueReport(
+  baseUrl: string,
+  token: string,
+  date: string,
+  score: number,
+): Promise<{ ok: true; body: FatigueReportRow } | ApiFailure> {
+  return postJson<FatigueReportRow>(baseUrl, '/api/v1/fatigue-reports', { date, score }, token);
+}
+
+export async function fetchFatigueRange(
+  baseUrl: string,
+  token: string,
+  start: string,
+  end: string,
+): Promise<{ ok: true; reports: FatigueReportRow[] } | ApiFailure> {
+  const result = await getJson<{ reports: FatigueReportRow[]; total: number }>(
+    baseUrl,
+    `/api/v1/fatigue-reports/range?start=${start}&end=${end}`,
+    token,
+  );
+  if (!result.ok) return result;
+  return { ok: true, reports: result.body.reports };
+}
+
 export type SessionRow = { id: string; started_at: string; ended_at: string | null };
 
 export async function fetchSessions(
