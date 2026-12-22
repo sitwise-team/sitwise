@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="280" role="img">
+<text x="16" y="22" font-size="16">Locked test distance MAE (cm)</text>
+<text x="16" y="54" font-size="12">rule</text>
+<rect x="180" y="36" width="420.0" height="28" fill="#A9D6E5"/>
+<text x="606.0" y="54" font-size="12">11.038</text>
+<text x="16" y="98" font-size="12">linear_regression</text>
+<rect x="180" y="80" width="386.0" height="28" fill="#A9D6E5"/>
+<text x="572.0" y="98" font-size="12">10.145</text>
+<line x1="370.3" y1="28" x2="370.3" y2="264" stroke="#C53D3D" stroke-dasharray="4 3"/>
+</svg>
