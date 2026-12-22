@@ -21,7 +21,7 @@ import {
   Notification,
 } from 'electron';
 import { join, normalize, relative, resolve, sep } from 'node:path';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { IPC, type AppSettings } from '../shared/ipc';
 import { isPostureAlertKind, POSTURE_ALERT_TEXT } from '../shared/postureAlert';
@@ -38,6 +38,20 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 let paused = false;
+let breakMode: 'smart' | 'pomodoro' = 'smart';
+
+function settingsPath(): string {
+  return join(app.getPath('userData'), 'settings.json');
+}
+
+function loadBreakMode(): 'smart' | 'pomodoro' {
+  try {
+    const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as { breakMode?: unknown };
+    return raw.breakMode === 'pomodoro' ? 'pomodoro' : 'smart';
+  } catch {
+    return 'smart';
+  }
+}
 const startedHidden =
   process.argv.includes(HIDDEN_FLAG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
@@ -213,13 +227,22 @@ function refreshTrayMenu(): void {
 }
 
 function currentSettings(): AppSettings {
+  breakMode = loadBreakMode();
   return {
     autoStart: autoStartSupported && app.getLoginItemSettings().openAtLogin,
     autoStartSupported,
     paused,
     startedHidden,
     platform: process.platform,
+    breakMode,
   };
+}
+
+function setBreakMode(mode: 'smart' | 'pomodoro'): AppSettings {
+  breakMode = mode;
+  mkdirSync(app.getPath('userData'), { recursive: true });
+  writeFileSync(settingsPath(), JSON.stringify({ breakMode }), 'utf8');
+  return currentSettings();
 }
 
 function setAutoStart(enabled: boolean): AppSettings {
@@ -241,11 +264,11 @@ function setPaused(value: boolean): AppSettings {
   return currentSettings();
 }
 
-function recordingFile(filename: unknown): string {
+function recordingFileIn(folder: 'recordings' | 'test_locked', filename: unknown): string {
   if (typeof filename !== 'string' || !/^P\d+_S\d+_\d{4}-\d{2}-\d{2}\.csv$/.test(filename)) {
     throw new Error('Geçersiz kayıt adı.');
   }
-  const dir = join(app.getPath('userData'), 'recordings');
+  const dir = join(app.getPath('userData'), folder);
   mkdirSync(dir, { recursive: true });
   const filePath = resolve(dir, filename);
   const fromDir = relative(resolve(dir), filePath);
@@ -259,13 +282,32 @@ function saveRecording(filename: unknown, csv: unknown): { path: string } {
   if (typeof csv !== 'string' || csv.length > 2_000_000 || csv.includes('\0') || !csv.startsWith('person_code,')) {
     throw new Error('Kayıt yalnızca sayı satırları içerebilir.');
   }
-  const filePath = recordingFile(filename);
+  const filePath = recordingFileIn('recordings', filename);
   writeFileSync(filePath, csv, 'utf8');
   return { path: filePath };
 }
 
+function exportTestSession(filename: unknown, csv: unknown): { path: string; locked: boolean } {
+  if (
+    typeof csv !== 'string' ||
+    csv.length > 2_000_000 ||
+    csv.includes('\0') ||
+    csv.includes('data:image') ||
+    !csv.startsWith('person_code,')
+  ) {
+    throw new Error('Kilitli dışa aktarım yalnızca sayı satırları içerebilir.');
+  }
+  const filePath = recordingFileIn('test_locked', filename);
+  if (existsSync(filePath)) {
+    throw new Error('Bu test oturumu zaten test_locked/ klasöründe kilitli.');
+  }
+  writeFileSync(filePath, csv, 'utf8');
+  chmodSync(filePath, 0o444);
+  return { path: filePath, locked: true };
+}
+
 function deleteRecording(filename: unknown): void {
-  const filePath = recordingFile(filename);
+  const filePath = recordingFileIn('recordings', filename);
   if (existsSync(filePath)) rmSync(filePath);
 }
 
@@ -281,10 +323,11 @@ function showPostureAlert(kind: unknown): void {
 function registerIpc(): void {
   ipcMain.handle(IPC.getSettings, () => currentSettings());
   ipcMain.handle(IPC.setAutoStart, (_e, enabled: unknown) => setAutoStart(enabled === true));
+  ipcMain.handle(IPC.setBreakMode, (_e, mode: unknown) => setBreakMode(mode === 'pomodoro' ? 'pomodoro' : 'smart'));
   ipcMain.handle(IPC.setPaused, (_e, value: unknown) => setPaused(value === true));
   ipcMain.handle(IPC.saveRecording, (_e, filename: unknown, csv: unknown) => saveRecording(filename, csv));
   ipcMain.handle(IPC.deleteRecording, (_e, filename: unknown) => deleteRecording(filename));
-  ipcMain.handle(IPC.showPostureAlert, (_e, kind: unknown) => showPostureAlert(kind));
+>>>>> main
 }
 
 app.on('before-quit', () => {

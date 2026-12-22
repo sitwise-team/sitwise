@@ -7,11 +7,12 @@ import type { PostureAlertKind } from './postureAlert';
 export const IPC = {
   getSettings: 'settings:get',
   setAutoStart: 'settings:set-auto-start',
+  setBreakMode: 'settings:set-break-mode',
   setPaused: 'monitoring:set-paused',
   pausedChanged: 'monitoring:paused-changed',
   saveRecording: 'recording:save',
   deleteRecording: 'recording:delete',
-  showPostureAlert: 'alert:show-posture',
+>>> main
 } as const;
 
 export interface AppSettings {
@@ -22,17 +23,18 @@ export interface AppSettings {
   /** Uygulama oturum açılışında gizli başlatıldı mı. */
   startedHidden: boolean;
   platform: string;
+  breakMode: 'smart' | 'pomodoro';
 }
 
 /** preload'ın window.sitwise üzerinden açtığı güvenli API. */
 export interface SitWiseApi {
   getSettings(): Promise<AppSettings>;
   setAutoStart(enabled: boolean): Promise<AppSettings>;
+  setBreakMode(mode: 'smart' | 'pomodoro'): Promise<AppSettings>;
   setPaused(paused: boolean): Promise<AppSettings>;
   onPausedChanged(listener: (paused: boolean) => void): () => void;
   /** Writes one CSV of numbers. The renderer cannot choose a folder or send a camera frame. */
   saveRecording(filename: string, csv: string): Promise<{ path: string }>;
   deleteRecording(filename: string): Promise<void>;
-  /** Asks the main process to show one silent posture notification. */
-  showPostureAlert(kind: PostureAlertKind): Promise<void>;
+>> main
 }

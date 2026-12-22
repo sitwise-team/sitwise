@@ -7,6 +7,7 @@ import { IPC, type SitWiseApi } from '../shared/ipc';
 const api: SitWiseApi = {
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   setAutoStart: (enabled) => ipcRenderer.invoke(IPC.setAutoStart, enabled),
+  setBreakMode: (mode) => ipcRenderer.invoke(IPC.setBreakMode, mode),
   setPaused: (paused) => ipcRenderer.invoke(IPC.setPaused, paused),
   onPausedChanged: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, paused: boolean): void => listener(paused);
@@ -15,7 +16,7 @@ const api: SitWiseApi = {
   },
   saveRecording: (filename, csv) => ipcRenderer.invoke(IPC.saveRecording, filename, csv),
   deleteRecording: (filename) => ipcRenderer.invoke(IPC.deleteRecording, filename),
-  showPostureAlert: (kind) => ipcRenderer.invoke(IPC.showPostureAlert, kind),
+>>> main
 };
 
 contextBridge.exposeInMainWorld('sitwise', api);
