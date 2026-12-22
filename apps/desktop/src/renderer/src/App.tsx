@@ -8,10 +8,7 @@ import { useMetricsUpload } from './hooks/useMetricsUpload';
 import { useRecording } from './hooks/useRecording';
 
 import { deskAdvice } from './deskAdvice';
-import { Dashboard } from './Dashboard';
-import { POSTURE_TEXT, predictModel, ruleSentence } from './modelRunner';
-import type { PanelDay } from './panel';
-import { SettingsScreen } from './Settings';
+
 
 /**
  * SW-007 iskelet arayüzü ve SW-008 MediaPipe FPS / çıkarım ölçümü.
@@ -64,31 +61,74 @@ export function App() {
   const [view, setView] = useState<'panel' | 'live' | 'settings'>('panel');
   const [panelDay, setPanelDay] = useState<PanelDay | null>(null);
   const [panelNote, setPanelNote] = useState<string | null>(null);
-  const loadTodayRef = useRef(upload.loadToday);
-  loadTodayRef.current = upload.loadToday;
+  const today = localDateString(new Date());
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [year, setYear] = useState(() => dateFromLocalString(today).getFullYear());
+  const [monthIndex, setMonthIndex] = useState(() => dateFromLocalString(today).getMonth());
+  const [markedDates, setMarkedDates] = useState<string[]>([]);
+  const [fatigueScore, setFatigueScore] = useState<number | null>(null);
+  const [fatigueNote, setFatigueNote] = useState<string | null>(null);
+  const loadDayRef = useRef(upload.loadDay);
+  const loadMarkedRef = useRef(upload.loadMarkedDays);
+  const readFatigueRef = useRef(upload.readFatigue);
+  const saveFatigueRef = useRef(upload.saveFatigue);
+  loadDayRef.current = upload.loadDay;
+  loadMarkedRef.current = upload.loadMarkedDays;
+  readFatigueRef.current = upload.readFatigue;
+  saveFatigueRef.current = upload.saveFatigue;
 
   const refreshPanel = () => {
     if (!upload.signedIn) {
       setPanelDay(null);
       setPanelNote(null);
+      setMarkedDates([]);
+      setFatigueScore(null);
+      setFatigueNote(null);
       return;
     }
     setPanelNote(null);
-    void loadTodayRef.current().then((result) => {
+    void loadDayRef.current(dateFromLocalString(selectedDate)).then((result) => {
       if (!result.ok) {
         setPanelNote(result.message);
         return;
       }
       setPanelDay(result.day);
     });
+    const range = monthRange(year, monthIndex);
+    void loadMarkedRef.current(range.start, range.end).then((result) => {
+      if (result.ok) setMarkedDates(result.dates);
+    });
+    void readFatigueRef.current(selectedDate).then(setFatigueScore);
   };
 
   useEffect(() => {
     if (view !== 'panel') return;
     refreshPanel();
-    // The loader identity changes every render. The ref keeps this to one fetch per view or sign-in.
+    // The loader identity changes every render. The ref keeps this to one fetch per view, sign-in, or day.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, upload.signedIn]);
+  }, [view, upload.signedIn, selectedDate, year, monthIndex]);
+
+  const selectDate = (date: string) => {
+    setSelectedDate(date);
+    setPanelDay(null);
+    setFatigueNote(null);
+    const next = dateFromLocalString(date);
+    setYear(next.getFullYear());
+    setMonthIndex(next.getMonth());
+  };
+
+  const shiftVisibleMonth = (delta: number) => {
+    const next = new Date(year, monthIndex + delta, 1);
+    setYear(next.getFullYear());
+    setMonthIndex(next.getMonth());
+  };
+
+  const saveFatigue = (score: number) => {
+    void saveFatigueRef.current(selectedDate, score).then((result) => {
+      setFatigueNote(result.message);
+      if (result.ok) setFatigueScore(score);
+    });
+  };
 
   const togglePause = async () => setSettings(await window.sitwise.setPaused(!paused));
   const toggleAutoStart = async () => settings && setSettings(await window.sitwise.setAutoStart(!settings.autoStart));
@@ -122,8 +162,19 @@ export function App() {
           signedIn={upload.signedIn}
           day={panelDay}
           note={panelNote}
+          today={today}
+          selectedDate={selectedDate}
+          year={year}
+          monthIndex={monthIndex}
+          cells={monthCells(year, monthIndex)}
+          markedDates={markedDates}
+          fatigueScore={fatigueScore}
+          fatigueNote={fatigueNote}
           onRefresh={refreshPanel}
           onOpenLive={() => setView('live')}
+          onSelectDate={selectDate}
+          onShiftMonth={shiftVisibleMonth}
+          onSaveFatigue={saveFatigue}
         />
       )}
       {view === 'settings' && <SettingsScreen settings={settings} onToggleAutoStart={() => void toggleAutoStart()} />}
