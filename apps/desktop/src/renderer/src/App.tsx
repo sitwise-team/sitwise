@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '../../shared/ipc';
 import {
   BREAK_MODE_LABEL,
@@ -13,12 +13,19 @@ import {
   type BreakPolicyState,
 } from './breakPolicy';
 import type { CalibrationSample } from './calibration';
+import { compareFatigueWithSelfReport, FATIGUE_LEVEL_TEXT } from './fatigue';
 import { useCalibration } from './hooks/useCalibration';
 import { useCamera } from './hooks/useCamera';
 import { useMediaPipe } from './hooks/useMediaPipe';
 import { useMetricsUpload } from './hooks/useMetricsUpload';
 import { useRecording } from './hooks/useRecording';
+
+import { dateFromLocalString, monthCells, monthRange } from './calendar';
+import { Dashboard } from './Dashboard';
+import { deskAdvice } from './deskAdvice';
 import { POSTURE_TEXT, predictModel, ruleSentence } from './modelRunner';
+import { localDateString, type PanelDay } from './panel';
+import { SettingsScreen } from './Settings';
 
 /**
  * SW-007 iskelet arayüzü ve SW-008 MediaPipe FPS / çıkarım ölçümü.
@@ -38,8 +45,10 @@ export function App() {
     frameSeq,
     ear,
     blinksInLastMinute,
+    fatigue,
   } = useMediaPipe(videoRef, cameraStatus === 'live');
   const [breakState, setBreakState] = useState<BreakPolicyState>(() => createBreakPolicyState('smart'));
+  const [selfFatigueRating, setSelfFatigueRating] = useState<number | null>(null);
   const live = ready && cameraStatus === 'live';
   const sample: CalibrationSample | null =
     live && neckRatio != null && shoulderTilt != null && distanceCm != null && noseShoulderDrop != null
@@ -85,6 +94,78 @@ export function App() {
       ? ruleSentence(neckRatio, shoulderTilt, noseShoulderDrop, calibration.profile?.noseShoulderDropMean ?? null)
       : null;
 
+  const [view, setView] = useState<'panel' | 'live' | 'settings'>('panel');
+  const [panelDay, setPanelDay] = useState<PanelDay | null>(null);
+  const [panelNote, setPanelNote] = useState<string | null>(null);
+  const today = localDateString(new Date());
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [year, setYear] = useState(() => dateFromLocalString(today).getFullYear());
+  const [monthIndex, setMonthIndex] = useState(() => dateFromLocalString(today).getMonth());
+  const [markedDates, setMarkedDates] = useState<string[]>([]);
+  const [fatigueScore, setFatigueScore] = useState<number | null>(null);
+  const [fatigueNote, setFatigueNote] = useState<string | null>(null);
+  const loadDayRef = useRef(upload.loadDay);
+  const loadMarkedRef = useRef(upload.loadMarkedDays);
+  const readFatigueRef = useRef(upload.readFatigue);
+  const saveFatigueRef = useRef(upload.saveFatigue);
+  loadDayRef.current = upload.loadDay;
+  loadMarkedRef.current = upload.loadMarkedDays;
+  readFatigueRef.current = upload.readFatigue;
+  saveFatigueRef.current = upload.saveFatigue;
+
+  const refreshPanel = () => {
+    if (!upload.signedIn) {
+      setPanelDay(null);
+      setPanelNote(null);
+      setMarkedDates([]);
+      setFatigueScore(null);
+      setFatigueNote(null);
+      return;
+    }
+    setPanelNote(null);
+    void loadDayRef.current(dateFromLocalString(selectedDate)).then((result) => {
+      if (!result.ok) {
+        setPanelNote(result.message);
+        return;
+      }
+      setPanelDay(result.day);
+    });
+    const range = monthRange(year, monthIndex);
+    void loadMarkedRef.current(range.start, range.end).then((result) => {
+      if (result.ok) setMarkedDates(result.dates);
+    });
+    void readFatigueRef.current(selectedDate).then(setFatigueScore);
+  };
+
+  useEffect(() => {
+    if (view !== 'panel') return;
+    refreshPanel();
+    // The loader identity changes every render. The ref keeps this to one fetch per view, sign-in, or day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, upload.signedIn, selectedDate, year, monthIndex]);
+
+  const selectDate = (date: string) => {
+    setSelectedDate(date);
+    setPanelDay(null);
+    setFatigueNote(null);
+    const next = dateFromLocalString(date);
+    setYear(next.getFullYear());
+    setMonthIndex(next.getMonth());
+  };
+
+  const shiftVisibleMonth = (delta: number) => {
+    const next = new Date(year, monthIndex + delta, 1);
+    setYear(next.getFullYear());
+    setMonthIndex(next.getMonth());
+  };
+
+  const saveFatigue = (score: number) => {
+    void saveFatigueRef.current(selectedDate, score).then((result) => {
+      setFatigueNote(result.message);
+      if (result.ok) setFatigueScore(score);
+    });
+  };
+
   const togglePause = async () => setSettings(await window.sitwise.setPaused(!paused));
   const toggleAutoStart = async () => settings && setSettings(await window.sitwise.setAutoStart(!settings.autoStart));
   const changeBreakMode = async (mode: BreakMode) => {
@@ -93,6 +174,8 @@ export function App() {
     setBreakState((prev) => switchBreakMode(prev, updated.breakMode));
   };
   const focusTargetSec = targetFocusSec(breakState, 0);
+  const fatigueComparison =
+    selfFatigueRating != null ? compareFatigueWithSelfReport(fatigue.score, selfFatigueRating) : null;
 
   return (
     <div className="app">
@@ -101,15 +184,45 @@ export function App() {
           <span className="logo" aria-hidden>
             ◉
           </span>
-          SitWise <span className="muted">· geliştirici görünümü</span>
+          SitWise
         </div>
         <div className="topbar-actions">
+          <button type="button" onClick={() => setView('panel')}>
+            Panel
+          </button>
+          <button type="button" onClick={() => setView('live')}>
+            Ölçüm
+          </button>
+          <button type="button" onClick={() => setView('settings')}>
+            Ayarlar
+          </button>
           <span className={`pill ${paused ? 'pill-warn' : 'pill-ok'}`}>{paused ? 'Duraklatıldı' : 'İzleniyor'}</span>
           <button onClick={togglePause}>{paused ? 'Devam et' : 'Duraklat'}</button>
         </div>
       </header>
 
-      <main className="layout">
+      {view === 'panel' && (
+        <Dashboard
+          signedIn={upload.signedIn}
+          day={panelDay}
+          note={panelNote}
+          today={today}
+          selectedDate={selectedDate}
+          year={year}
+          monthIndex={monthIndex}
+          cells={monthCells(year, monthIndex)}
+          markedDates={markedDates}
+          fatigueScore={fatigueScore}
+          fatigueNote={fatigueNote}
+          onRefresh={refreshPanel}
+          onOpenLive={() => setView('live')}
+          onSelectDate={selectDate}
+          onShiftMonth={shiftVisibleMonth}
+          onSaveFatigue={saveFatigue}
+        />
+      )}
+      {view === 'settings' && <SettingsScreen settings={settings} onToggleAutoStart={() => void toggleAutoStart()} />}
+      <main className={view === 'live' ? 'layout' : 'layout live-kept'}>
         <section className="stage">
           <div className="video-wrap">
             <video ref={videoRef} className="mirror" playsInline muted />
@@ -182,6 +295,11 @@ export function App() {
                 {live && noseShoulderDrop != null && (
                   <> Baş farkı {(noseShoulderDrop - calibration.profile.noseShoulderDropMean).toFixed(2)}.</>
                 )}
+                <ul>
+                  {deskAdvice(calibration.profile).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               </div>
             )}
             {calibration.phase === 'rejected' && calibration.reason === 'slouch' && (
@@ -266,6 +384,7 @@ export function App() {
                 {recording.rowCount} satır. {recording.savedPath}
               </p>
             )}
+            {recording.lockedPath && <p className="small">Kilitli test CSV: {recording.lockedPath}</p>}
             <p className="small">{recording.note}</p>
             <div className="topbar-actions" style={{ marginTop: 10 }}>
               {recording.phase === 'running' ? (
@@ -278,9 +397,20 @@ export function App() {
                 </button>
               )}
               {recording.phase === 'saved' && (
-                <button type="button" onClick={() => void recording.removeSaved()}>
-                  Dosyayı sil
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void recording.exportLocked()}
+                    disabled={recording.lockedPath != null}
+                  >
+                    {recording.lockedPath
+                      ? 'test_locked/ klasöründe kilitli'
+                      : 'Test oturumunu dışa aktar (test_locked/)'}
+                  </button>
+                  <button type="button" onClick={() => void recording.removeSaved()}>
+                    Dosyayı sil
+                  </button>
+                </>
               )}
             </div>
           </section>
@@ -320,6 +450,39 @@ export function App() {
               <dd>{upload.pending}</dd>
             </dl>
             <p className="small">{upload.note}</p>
+          </section>
+          <section className="card">
+            <h2>Yorgunluk (SW-053)</h2>
+            <dl className="metrics">
+              <dt>Skor (0–100)</dt>
+              <dd>{live ? `${fatigue.score} / 100 · ${FATIGUE_LEVEL_TEXT[fatigue.level]}` : '—'}</dd>
+              <dt>PERCLOS</dt>
+              <dd>{live ? `${(fatigue.features.perclos * 100).toFixed(1)}%` : '—'}</dd>
+              <dt>Esneme (1 dk)</dt>
+              <dd>{live ? fatigue.features.yawns : '—'}</dd>
+            </dl>
+            <p className="muted small" style={{ marginTop: 10 }}>
+              Gün sonu öz bildirim (1 = çok dinç, 5 = çok yorgun):
+            </p>
+            <div className="topbar-actions" style={{ marginTop: 6 }}>
+              {[1, 2, 3, 4, 5].map((rating) => (
+                <button
+                  key={rating}
+                  type="button"
+                  onClick={() => setSelfFatigueRating(rating)}
+                  aria-pressed={selfFatigueRating === rating}
+                >
+                  {rating}
+                </button>
+              ))}
+            </div>
+            {fatigueComparison && (
+              <p className="small" style={{ marginTop: 8 }}>
+                Model: {fatigueComparison.modelScore}/100 · Öz bildirim: {fatigueComparison.selfReportRating}/5 (
+                {fatigueComparison.selfReportScore}/100) · Fark:{' '}
+                {fatigueComparison.delta >= 0 ? `+${fatigueComparison.delta}` : fatigueComparison.delta}
+              </p>
+            )}
           </section>
           <section className="card">
             <h2>Mola Politikası (SW-054)</h2>
