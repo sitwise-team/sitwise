@@ -16,7 +16,8 @@ const api: SitWiseApi = {
   },
   saveRecording: (filename, csv) => ipcRenderer.invoke(IPC.saveRecording, filename, csv),
   deleteRecording: (filename) => ipcRenderer.invoke(IPC.deleteRecording, filename),
->>> main
+  exportTestSession: (filename, csv) => ipcRenderer.invoke(IPC.exportTestSession, filename, csv),
+  showPostureAlert: (kind) => ipcRenderer.invoke(IPC.showPostureAlert, kind),
 };
 
 contextBridge.exposeInMainWorld('sitwise', api);

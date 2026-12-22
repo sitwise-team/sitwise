@@ -19,7 +19,8 @@ import { useCamera } from './hooks/useCamera';
 import { useMediaPipe } from './hooks/useMediaPipe';
 import { useMetricsUpload } from './hooks/useMetricsUpload';
 import { useRecording } from './hooks/useRecording';
->>>>> main
+import { POSTURE_ALERT_TEXT } from '../../shared/postureAlert';
+import { emptyAlertMemory, observeAlert } from './alert';
 import { dateFromLocalString, monthCells, monthRange } from './calendar';
 import { Dashboard } from './Dashboard';
 import { deskAdvice } from './deskAdvice';
