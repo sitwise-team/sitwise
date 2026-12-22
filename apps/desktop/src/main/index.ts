@@ -19,11 +19,13 @@ import {
   Tray,
   Menu,
   Notification,
+  screen,
 } from 'electron';
 import { join, normalize, relative, resolve, sep } from 'node:path';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { IPC, type AppSettings } from '../shared/ipc';
+import { parseMiniState, type MiniState } from '../shared/miniIndicator';
 import { isPostureAlertKind, POSTURE_ALERT_TEXT } from '../shared/postureAlert';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -35,22 +37,41 @@ const isDev = !app.isPackaged && Boolean(process.env['ELECTRON_RENDERER_URL']);
 const autoStartSupported = process.platform === 'win32' || process.platform === 'darwin';
 
 let mainWindow: BrowserWindow | null = null;
+let miniWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 let paused = false;
 let breakMode: 'smart' | 'pomodoro' = 'smart';
+let miniIndicator = true;
+let miniState: MiniState = { tone: 'idle' };
+
+type StoredSettings = {
+  breakMode: 'smart' | 'pomodoro';
+  miniIndicator: boolean;
+};
 
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json');
 }
 
-function loadBreakMode(): 'smart' | 'pomodoro' {
+function loadStoredSettings(): StoredSettings {
   try {
-    const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as { breakMode?: unknown };
-    return raw.breakMode === 'pomodoro' ? 'pomodoro' : 'smart';
+    const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as {
+      breakMode?: unknown;
+      miniIndicator?: unknown;
+    };
+    return {
+      breakMode: raw.breakMode === 'pomodoro' ? 'pomodoro' : 'smart',
+      miniIndicator: raw.miniIndicator !== false,
+    };
   } catch {
-    return 'smart';
+    return { breakMode: 'smart', miniIndicator: true };
   }
+}
+
+function saveStoredSettings(): void {
+  mkdirSync(app.getPath('userData'), { recursive: true });
+  writeFileSync(settingsPath(), JSON.stringify({ breakMode, miniIndicator }), 'utf8');
 }
 const startedHidden =
   process.argv.includes(HIDDEN_FLAG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
@@ -85,8 +106,14 @@ async function onReady(): Promise<void> {
     app.dock?.hide();
   }
 
+  const stored = loadStoredSettings();
+  breakMode = stored.breakMode;
+  miniIndicator = stored.miniIndicator;
+
   createWindow();
+  createMiniWindow();
   createTray();
+  syncMiniWindow();
 }
 
 function rendererDir(): string {
@@ -158,6 +185,8 @@ function createWindow(): void {
       mainWindow?.hide();
     }
   });
+  mainWindow.on('hide', () => syncMiniWindow());
+  mainWindow.on('show', () => syncMiniWindow());
 
   // Dış bağlantılar uygulama içinde açılmasın.
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -177,6 +206,67 @@ function showWindow(): void {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+function miniUrl(): string {
+  if (isDev) return `${process.env['ELECTRON_RENDERER_URL']!}/mini.html`;
+  return `${APP_SCHEME}://${APP_HOST}/mini.html`;
+}
+
+function placeMiniWindow(): void {
+  if (!miniWindow) return;
+  const area = screen.getPrimaryDisplay().workArea;
+  const [width, height] = miniWindow.getSize();
+  miniWindow.setPosition(area.x + area.width - width - 16, area.y + area.height - height - 16);
+}
+
+function sendMiniState(): void {
+  miniWindow?.webContents.send(IPC.miniState, miniState);
+}
+
+function syncMiniWindow(): void {
+  if (!miniWindow) return;
+  const mainHidden = !mainWindow || !mainWindow.isVisible();
+  if (miniIndicator && mainHidden) {
+    placeMiniWindow();
+    sendMiniState();
+    miniWindow.showInactive();
+    return;
+  }
+  miniWindow.hide();
+}
+
+function createMiniWindow(): void {
+  miniWindow = new BrowserWindow({
+    width: 168,
+    height: 64,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    show: false,
+    title: 'SitWise',
+    webPreferences: {
+      preload: join(here, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  miniWindow.setAlwaysOnTop(true, 'floating');
+  miniWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  miniWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  miniWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isOwnOrigin(url)) event.preventDefault();
+  });
+  miniWindow.webContents.on('did-finish-load', () => sendMiniState());
+  void miniWindow.loadURL(miniUrl());
 }
 
 function trayImage(): Electron.NativeImage {
@@ -227,7 +317,6 @@ function refreshTrayMenu(): void {
 }
 
 function currentSettings(): AppSettings {
-  breakMode = loadBreakMode();
   return {
     autoStart: autoStartSupported && app.getLoginItemSettings().openAtLogin,
     autoStartSupported,
@@ -235,14 +324,28 @@ function currentSettings(): AppSettings {
     startedHidden,
     platform: process.platform,
     breakMode,
+    miniIndicator,
   };
 }
 
 function setBreakMode(mode: 'smart' | 'pomodoro'): AppSettings {
   breakMode = mode;
-  mkdirSync(app.getPath('userData'), { recursive: true });
-  writeFileSync(settingsPath(), JSON.stringify({ breakMode }), 'utf8');
+  saveStoredSettings();
   return currentSettings();
+}
+
+function setMiniIndicator(enabled: boolean): AppSettings {
+  miniIndicator = enabled;
+  saveStoredSettings();
+  syncMiniWindow();
+  return currentSettings();
+}
+
+function updateMiniState(value: unknown): void {
+  const parsed = parseMiniState(value);
+  if (!parsed) return;
+  miniState = parsed;
+  sendMiniState();
 }
 
 function setAutoStart(enabled: boolean): AppSettings {
@@ -260,6 +363,7 @@ function setAutoStart(enabled: boolean): AppSettings {
 function setPaused(value: boolean): AppSettings {
   paused = value;
   mainWindow?.webContents.send(IPC.pausedChanged, paused);
+  if (paused) updateMiniState({ tone: 'idle' });
   refreshTrayMenu();
   return currentSettings();
 }
@@ -324,7 +428,10 @@ function registerIpc(): void {
   ipcMain.handle(IPC.getSettings, () => currentSettings());
   ipcMain.handle(IPC.setAutoStart, (_e, enabled: unknown) => setAutoStart(enabled === true));
   ipcMain.handle(IPC.setBreakMode, (_e, mode: unknown) => setBreakMode(mode === 'pomodoro' ? 'pomodoro' : 'smart'));
+  ipcMain.handle(IPC.setMiniIndicator, (_e, enabled: unknown) => setMiniIndicator(enabled === true));
   ipcMain.handle(IPC.setPaused, (_e, value: unknown) => setPaused(value === true));
+  ipcMain.handle(IPC.updateMiniState, (_e, state: unknown) => updateMiniState(state));
+  ipcMain.handle(IPC.openFromMini, () => showWindow());
   ipcMain.handle(IPC.saveRecording, (_e, filename: unknown, csv: unknown) => saveRecording(filename, csv));
   ipcMain.handle(IPC.deleteRecording, (_e, filename: unknown) => deleteRecording(filename));
   ipcMain.handle(IPC.exportTestSession, (_e, filename: unknown, csv: unknown) => exportTestSession(filename, csv));
