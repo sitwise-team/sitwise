@@ -327,7 +327,8 @@ function registerIpc(): void {
   ipcMain.handle(IPC.setPaused, (_e, value: unknown) => setPaused(value === true));
   ipcMain.handle(IPC.saveRecording, (_e, filename: unknown, csv: unknown) => saveRecording(filename, csv));
   ipcMain.handle(IPC.deleteRecording, (_e, filename: unknown) => deleteRecording(filename));
->>>>> main
+  ipcMain.handle(IPC.exportTestSession, (_e, filename: unknown, csv: unknown) => exportTestSession(filename, csv));
+  ipcMain.handle(IPC.showPostureAlert, (_e, kind: unknown) => showPostureAlert(kind));
 }
 
 app.on('before-quit', () => {
