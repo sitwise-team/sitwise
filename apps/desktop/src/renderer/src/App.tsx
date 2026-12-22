@@ -24,8 +24,9 @@ import { emptyAlertMemory, observeAlert } from './alert';
 import { dateFromLocalString, monthCells, monthRange } from './calendar';
 import { Dashboard } from './Dashboard';
 import { deskAdvice } from './deskAdvice';
+import { emptyMiniWindow, observeMiniSample } from './miniAverage';
 import { miniTone } from './miniTone';
-import { POSTURE_TEXT, predictModel, ruleSentence } from './modelRunner';
+import { POSTURE_TEXT, predictModel, ruleSentence, type PostureLabel } from './modelRunner';
 import { localDateString, type PanelDay } from './panel';
 import { SettingsScreen } from './Settings';
 
@@ -95,11 +96,31 @@ export function App() {
     live && neckRatio != null && shoulderTilt != null && noseShoulderDrop != null
       ? ruleSentence(neckRatio, shoulderTilt, noseShoulderDrop, calibration.profile?.noseShoulderDropMean ?? null)
       : null;
+  const miniWindow = useRef(emptyMiniWindow);
+  const [miniPosture, setMiniPosture] = useState<PostureLabel | null>(null);
+  useEffect(() => {
+    const sample =
+      live && neckRatio != null && shoulderTilt != null && noseShoulderDrop != null && distanceCm != null
+        ? { neckRatio, shoulderTilt, noseShoulderDrop, distanceCm }
+        : null;
+    const next = observeMiniSample(miniWindow.current, sample, Date.now(), live && !paused);
+    miniWindow.current = next.window;
+    setMiniPosture(
+      next.average
+        ? predictModel(
+            next.average.neckRatio,
+            next.average.shoulderTilt,
+            next.average.noseShoulderDrop,
+            next.average.distanceCm,
+          ).posture
+        : null,
+    );
+  }, [distanceCm, frameSeq, live, neckRatio, noseShoulderDrop, paused, shoulderTilt]);
   useEffect(() => {
     void window.sitwise.updateMiniState({
-      tone: miniTone({ paused, live, posture: guess?.posture ?? null }),
+      tone: miniTone({ paused, live, posture: miniPosture }),
     });
-  }, [guess, live, paused]);
+  }, [miniPosture, live, paused]);
   const alertsOn = live && calibration.phase !== 'running' && recording.phase !== 'running';
   const alertMemory = useRef(emptyAlertMemory);
   const [lastAlert, setLastAlert] = useState<string | null>(null);
