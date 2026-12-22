@@ -20,7 +20,7 @@ import {
   Menu,
 } from 'electron';
 import { join, normalize, relative, resolve, sep } from 'node:path';
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { IPC, type AppSettings } from '../shared/ipc';
 
@@ -36,6 +36,20 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 let paused = false;
+let breakMode: 'smart' | 'pomodoro' = 'smart';
+
+function settingsPath(): string {
+  return join(app.getPath('userData'), 'settings.json');
+}
+
+function loadBreakMode(): 'smart' | 'pomodoro' {
+  try {
+    const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as { breakMode?: unknown };
+    return raw.breakMode === 'pomodoro' ? 'pomodoro' : 'smart';
+  } catch {
+    return 'smart';
+  }
+}
 const startedHidden =
   process.argv.includes(HIDDEN_FLAG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
@@ -211,13 +225,22 @@ function refreshTrayMenu(): void {
 }
 
 function currentSettings(): AppSettings {
+  breakMode = loadBreakMode();
   return {
     autoStart: autoStartSupported && app.getLoginItemSettings().openAtLogin,
     autoStartSupported,
     paused,
     startedHidden,
     platform: process.platform,
+    breakMode,
   };
+}
+
+function setBreakMode(mode: 'smart' | 'pomodoro'): AppSettings {
+  breakMode = mode;
+  mkdirSync(app.getPath('userData'), { recursive: true });
+  writeFileSync(settingsPath(), JSON.stringify({ breakMode }), 'utf8');
+  return currentSettings();
 }
 
 function setAutoStart(enabled: boolean): AppSettings {
@@ -289,6 +312,7 @@ function deleteRecording(filename: unknown): void {
 function registerIpc(): void {
   ipcMain.handle(IPC.getSettings, () => currentSettings());
   ipcMain.handle(IPC.setAutoStart, (_e, enabled: unknown) => setAutoStart(enabled === true));
+  ipcMain.handle(IPC.setBreakMode, (_e, mode: unknown) => setBreakMode(mode === 'pomodoro' ? 'pomodoro' : 'smart'));
   ipcMain.handle(IPC.setPaused, (_e, value: unknown) => setPaused(value === true));
   ipcMain.handle(IPC.saveRecording, (_e, filename: unknown, csv: unknown) => saveRecording(filename, csv));
   ipcMain.handle(IPC.deleteRecording, (_e, filename: unknown) => deleteRecording(filename));
