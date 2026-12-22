@@ -28,7 +28,7 @@ export function SettingsScreen({ settings, onToggleAutoStart }: SettingsScreenPr
   const copy = breakModeCopy(mode);
 
   return (
-    <section className="dashboard">
+    <section className="dashboard settings-screen">
       <h1>Ayarlar</h1>
 
       <section className="card" aria-labelledby="break-mode-title">
