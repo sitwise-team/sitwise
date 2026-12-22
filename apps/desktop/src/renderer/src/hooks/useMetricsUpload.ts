@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   fetchDailySummary,
+  fetchFatigueRange,
+  fetchRangeSummaries,
   fetchSessionMetrics,
   fetchSessions,
   login,
+  postFatigueReport,
   sendMetrics,
   startSession,
   DEFAULT_API_BASE,
 } from '../apiClient';
+import { fatigueStorageKey, parseFatigueScore } from '../calendar';
 import { buildPanel, localDateString, startOfLocalDay, type DaySample, type PanelDay } from '../panel';
 import {
   addReading,
@@ -136,26 +140,29 @@ export function useMetricsUpload(live: boolean, reading: LiveMetrics | null, fra
     void flushRef.current();
   };
 
-  const loadToday = async (): Promise<{ ok: true; day: PanelDay } | { ok: false; message: string }> => {
+  const clearSignIn = () => {
+    tokenRef.current = null;
+    sessionRef.current = null;
+    setSignedIn(false);
+  };
+
+  const loadDay = async (day: Date): Promise<{ ok: true; day: PanelDay } | { ok: false; message: string }> => {
     const token = tokenRef.current;
     if (!token) return { ok: false, message: 'Önce sunucu kartından giriş yap.' };
-    const now = new Date();
-    const summary = await fetchDailySummary(baseUrlRef.current, token, localDateString(now));
+    const summary = await fetchDailySummary(baseUrlRef.current, token, localDateString(day));
     if (!summary.ok) {
-      if (summary.unauthorized) {
-        tokenRef.current = null;
-        sessionRef.current = null;
-        setSignedIn(false);
-      }
+      if (summary.unauthorized) clearSignIn();
       return { ok: false, message: summary.message };
     }
     const sessions = await fetchSessions(baseUrlRef.current, token);
     if (!sessions.ok) return { ok: false, message: sessions.message };
-    const start = startOfLocalDay(now);
+    const start = startOfLocalDay(day);
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    const today = localDateString(new Date()) === localDateString(day);
+    const openEnd = today ? Date.now() : end.getTime();
     const overlapping = sessions.sessions.filter((session) => {
       const started = new Date(session.started_at).getTime();
-      const ended = session.ended_at ? new Date(session.ended_at).getTime() : now.getTime();
+      const ended = session.ended_at ? new Date(session.ended_at).getTime() : openEnd;
       return started < end.getTime() && ended >= start.getTime();
     });
     const samples: DaySample[] = [];
@@ -188,10 +195,71 @@ export function useMetricsUpload(live: boolean, reading: LiveMetrics | null, fra
           avgBlink: summary.body.avg_blink,
         },
         samples,
-        now,
+        day,
       ),
     };
   };
 
-  return { baseUrl, setBaseUrl, email, setEmail, password, setPassword, pending, signedIn, note, signIn, loadToday };
+  const loadMarkedDays = async (
+    start: string,
+    end: string,
+  ): Promise<{ ok: true; dates: string[] } | { ok: false; message: string }> => {
+    const token = tokenRef.current;
+    if (!token) return { ok: false, message: 'Önce sunucu kartından giriş yap.' };
+    const range = await fetchRangeSummaries(baseUrlRef.current, token, start, end);
+    if (!range.ok) {
+      if (range.unauthorized) clearSignIn();
+      return { ok: false, message: range.message };
+    }
+    return { ok: true, dates: range.summaries.map((row) => row.date) };
+  };
+
+  const readFatigue = async (date: string): Promise<number | null> => {
+    const local = parseFatigueScore(localStorage.getItem(fatigueStorageKey(date)));
+    const token = tokenRef.current;
+    if (!token) return local;
+    const range = await fetchFatigueRange(baseUrlRef.current, token, date, date);
+    if (!range.ok) return local;
+    const remote = range.reports.find((row) => row.date === date);
+    const score = remote ? parseFatigueScore(String(remote.score)) : null;
+    if (score != null) localStorage.setItem(fatigueStorageKey(date), String(score));
+    return score ?? local;
+  };
+
+  const saveFatigue = async (
+    date: string,
+    score: number,
+  ): Promise<{ ok: true; message: string } | { ok: false; message: string }> => {
+    const parsed = parseFatigueScore(String(score));
+    if (parsed == null) return { ok: false, message: 'Yorgunluk puanı 1 ile 5 arasında olmalı.' };
+    localStorage.setItem(fatigueStorageKey(date), String(parsed));
+    const token = tokenRef.current;
+    if (!token) return { ok: true, message: 'Cevap bu bilgisayarda duruyor. Sunucuya yazmak için giriş yap.' };
+    const sent = await postFatigueReport(baseUrlRef.current, token, date, parsed);
+    if (!sent.ok) {
+      if (sent.unauthorized) clearSignIn();
+      return {
+        ok: true,
+        message: 'Cevap bu bilgisayarda duruyor. Sunucu bu kaydı henüz almıyor.',
+      };
+    }
+    return { ok: true, message: 'Gün sonu cevabı kaydedildi.' };
+  };
+
+  return {
+    baseUrl,
+    setBaseUrl,
+    email,
+    setEmail,
+    password,
+    setPassword,
+    pending,
+    signedIn,
+    note,
+    signIn,
+    loadDay,
+    loadMarkedDays,
+    readFatigue,
+    saveFatigue,
+  };
 }

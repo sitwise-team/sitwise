@@ -452,3 +452,75 @@ code {
 .swatch.empty {
   background: #d9d6cf;
 }
+
+.calendar-card,
+.fatigue-card {
+  background: #fff;
+  border: 2px solid #c9c6bf;
+  border-radius: 20px;
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calendar-head,
+.calendar-week,
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.calendar-head {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+
+.calendar-head strong {
+  text-align: center;
+}
+
+.calendar-week {
+  font-size: 12px;
+  text-align: center;
+}
+
+.calendar-day,
+.calendar-empty {
+  min-height: 36px;
+}
+
+.calendar-day.marked {
+  border-color: #2e8b57;
+}
+
+.calendar-day.selected {
+  background: #d9f2ec;
+  border-color: #0f5e57;
+  font-weight: 700;
+}
+
+.fatigue-row {
+  display: flex;
+  gap: 8px;
+}
+
+.fatigue-row button {
+  flex: 1;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.fatigue-row button[aria-checked='true'] {
+  background: #d9f2ec;
+  border-color: #0f5e57;
+  font-weight: 700;
+}
+
+.fatigue-row span {
+  font-size: 12px;
+}
