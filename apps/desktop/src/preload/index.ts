@@ -3,6 +3,7 @@
  */
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type SitWiseApi } from '../shared/ipc';
+import { parseMascotLook } from '../shared/mascotLook';
 import { parseMiniState } from '../shared/miniIndicator';
 
 const api: SitWiseApi = {
@@ -10,6 +11,12 @@ const api: SitWiseApi = {
   setAutoStart: (enabled) => ipcRenderer.invoke(IPC.setAutoStart, enabled),
   setBreakMode: (mode) => ipcRenderer.invoke(IPC.setBreakMode, mode),
   setMiniIndicator: (enabled) => ipcRenderer.invoke(IPC.setMiniIndicator, enabled),
+  setMascotLook: (look) => ipcRenderer.invoke(IPC.setMascotLook, look),
+  onMascotLookChanged: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, look: unknown): void => listener(parseMascotLook(look));
+    ipcRenderer.on(IPC.mascotLookChanged, handler);
+    return () => ipcRenderer.removeListener(IPC.mascotLookChanged, handler);
+  },
   setPaused: (paused) => ipcRenderer.invoke(IPC.setPaused, paused),
   onPausedChanged: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, paused: boolean): void => listener(paused);

@@ -230,6 +230,8 @@ export function App() {
   const toggleAutoStart = async () => settings && setSettings(await window.sitwise.setAutoStart(!settings.autoStart));
   const toggleMiniIndicator = async () =>
     settings && setSettings(await window.sitwise.setMiniIndicator(!settings.miniIndicator));
+  const changeMascotLook = async (look: AppSettings['mascotLook']) =>
+    setSettings(await window.sitwise.setMascotLook(look));
   const changeBreakMode = async (mode: BreakMode) => {
     const updated = await window.sitwise.setBreakMode(mode);
     setSettings(updated);
@@ -288,6 +290,7 @@ export function App() {
           settings={settings}
           onToggleAutoStart={() => void toggleAutoStart()}
           onToggleMiniIndicator={() => void toggleMiniIndicator()}
+          onChangeMascotLook={(look) => void changeMascotLook(look)}
         />
       )}
       <main className={view === 'live' ? 'layout' : 'layout live-kept'}>
