@@ -7,11 +7,14 @@ import {
   fetchSessions,
   login,
   postFatigueReport,
+  sendAlert,
+  sendFalseAlert,
   sendMetrics,
   startSession,
   DEFAULT_API_BASE,
 } from '../apiClient';
 import { fatigueStorageKey, parseFatigueScore } from '../calendar';
+import { falseClick, postureAlertRecord } from '../falseAlert';
 import { buildPanel, localDateString, startOfLocalDay, type DaySample, type PanelDay } from '../panel';
 import {
   addReading,
@@ -48,6 +51,25 @@ export function useMetricsUpload(live: boolean, reading: LiveMetrics | null, fra
 
   const syncPending = () => setPending(bufferRef.current.pending.length);
 
+  const openSession = async (): Promise<{ ok: true; id: string } | { ok: false; message: string }> => {
+    const token = tokenRef.current;
+    if (!token) return { ok: false, message: 'Önce sunucu kartından giriş yap.' };
+    if (sessionRef.current) return { ok: true, id: sessionRef.current };
+    const opened = await startSession(baseUrlRef.current, token);
+    if (!opened.ok) {
+      if (opened.unauthorized) {
+        tokenRef.current = null;
+        sessionRef.current = null;
+        setSignedIn(false);
+      } else if (!opened.retry) {
+        holdRef.current = true;
+      }
+      return { ok: false, message: opened.message };
+    }
+    sessionRef.current = opened.id;
+    return { ok: true, id: opened.id };
+  };
+
   const flushRef = useRef<() => Promise<void>>(async () => {});
   flushRef.current = async () => {
     if (sendingRef.current || holdRef.current) return;
@@ -65,21 +87,13 @@ export function useMetricsUpload(live: boolean, reading: LiveMetrics | null, fra
     }
     sendingRef.current = true;
     try {
-      if (!sessionRef.current) {
-        const opened = await startSession(baseUrlRef.current, token);
-        if (!opened.ok) {
-          if (opened.unauthorized) {
-            tokenRef.current = null;
-            sessionRef.current = null;
-            setSignedIn(false);
-          }
-          if (!opened.retry) holdRef.current = true;
-          setNote(`${opened.message} ${waiting} satır kuyrukta.`);
-          return;
-        }
-        sessionRef.current = opened.id;
+      const opened = await openSession();
+      if (!opened.ok) {
+        if (!tokenRef.current) setSignedIn(false);
+        setNote(`${opened.message} ${waiting} satır kuyrukta.`);
+        return;
       }
-      const sent = await sendMetrics(baseUrlRef.current, token, sessionRef.current, batch);
+      const sent = await sendMetrics(baseUrlRef.current, token, opened.id, batch);
       if (!sent.ok) {
         if (sent.unauthorized) {
           tokenRef.current = null;
@@ -144,6 +158,30 @@ export function useMetricsUpload(live: boolean, reading: LiveMetrics | null, fra
     tokenRef.current = null;
     sessionRef.current = null;
     setSignedIn(false);
+  };
+
+  const savePostureAlert = async (): Promise<{ ok: true; alertId: string } | { ok: false; message: string }> => {
+    const token = tokenRef.current;
+    const opened = await openSession();
+    if (!opened.ok || !token)
+      return { ok: false, message: opened.ok ? 'Önce sunucu kartından giriş yap.' : opened.message };
+    const sent = await sendAlert(baseUrlRef.current, token, postureAlertRecord(opened.id, new Date()));
+    if (!sent.ok) {
+      if (sent.unauthorized) clearSignIn();
+      return { ok: false, message: sent.message };
+    }
+    return { ok: true, alertId: sent.alertId };
+  };
+
+  const markAlertFalse = async (alertId: string): Promise<{ ok: true } | { ok: false; message: string }> => {
+    const token = tokenRef.current;
+    if (!token) return { ok: false, message: 'Önce sunucu kartından giriş yap.' };
+    const sent = await sendFalseAlert(baseUrlRef.current, token, falseClick(alertId));
+    if (!sent.ok) {
+      if (sent.unauthorized) clearSignIn();
+      return { ok: false, message: sent.message };
+    }
+    return { ok: true };
   };
 
   const loadDay = async (day: Date): Promise<{ ok: true; day: PanelDay } | { ok: false; message: string }> => {
@@ -257,6 +295,8 @@ export function useMetricsUpload(live: boolean, reading: LiveMetrics | null, fra
     signedIn,
     note,
     signIn,
+    savePostureAlert,
+    markAlertFalse,
     loadDay,
     loadMarkedDays,
     readFatigue,
