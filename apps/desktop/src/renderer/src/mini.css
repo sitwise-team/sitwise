@@ -1,0 +1,50 @@
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+.mini {
+  -webkit-app-region: drag;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  margin: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 999px;
+  border: 2px solid #c9c6bf;
+  background: #f7f5f0;
+  color: #23262b;
+  font:
+    800 15px system-ui,
+    sans-serif;
+  box-shadow: 0 6px 16px rgba(35, 38, 43, 0.14);
+  cursor: pointer;
+}
+
+.mini-face {
+  -webkit-app-region: no-drag;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.mini-label {
+  -webkit-app-region: no-drag;
+}

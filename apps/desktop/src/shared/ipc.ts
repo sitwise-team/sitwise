@@ -2,18 +2,23 @@
  * Ana süreç (main) ile arayüz (renderer) arasındaki IPC kanalları ve tipleri.
  * Kanal adları tek yerde durur; iki taraf da buradan içe aktarır.
  */
+import type { MiniState } from './miniIndicator';
 import type { PostureAlertKind } from './postureAlert';
 
 export const IPC = {
   getSettings: 'settings:get',
   setAutoStart: 'settings:set-auto-start',
   setBreakMode: 'settings:set-break-mode',
+  setMiniIndicator: 'settings:set-mini-indicator',
   setPaused: 'monitoring:set-paused',
   pausedChanged: 'monitoring:paused-changed',
   saveRecording: 'recording:save',
   deleteRecording: 'recording:delete',
   exportTestSession: 'recording:export-test-locked',
   showPostureAlert: 'alert:show-posture',
+  updateMiniState: 'mini:update-state',
+  miniState: 'mini:state',
+  openFromMini: 'mini:open-main',
 } as const;
 
 export interface AppSettings {
@@ -25,6 +30,7 @@ export interface AppSettings {
   startedHidden: boolean;
   platform: string;
   breakMode: 'smart' | 'pomodoro';
+  miniIndicator: boolean;
 }
 
 /** preload'ın window.sitwise üzerinden açtığı güvenli API. */
@@ -32,6 +38,7 @@ export interface SitWiseApi {
   getSettings(): Promise<AppSettings>;
   setAutoStart(enabled: boolean): Promise<AppSettings>;
   setBreakMode(mode: 'smart' | 'pomodoro'): Promise<AppSettings>;
+  setMiniIndicator(enabled: boolean): Promise<AppSettings>;
   setPaused(paused: boolean): Promise<AppSettings>;
   onPausedChanged(listener: (paused: boolean) => void): () => void;
   /** Writes one CSV of numbers. The renderer cannot choose a folder or send a camera frame. */
@@ -41,4 +48,8 @@ export interface SitWiseApi {
   exportTestSession(filename: string, csv: string): Promise<{ path: string; locked: boolean }>;
   /** Asks the main process to show one silent posture notification. */
   showPostureAlert(kind: PostureAlertKind): Promise<void>;
+  /** Sends only the mini-indicator tone. Camera frames stay in the main window. */
+  updateMiniState(state: MiniState): Promise<void>;
+  onMiniState(listener: (state: MiniState) => void): () => void;
+  openFromMini(): Promise<void>;
 }

@@ -39,7 +39,12 @@ export default defineConfig({
     publicDir: resolve(__dirname, 'src/renderer/public'),
     build: {
       outDir: resolve(__dirname, 'out/renderer'),
-      rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') },
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          mini: resolve(__dirname, 'src/renderer/mini.html'),
+        },
+      },
     },
     plugins: [react(), cspPlugin()],
   },

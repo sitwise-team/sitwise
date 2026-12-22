@@ -11,9 +11,10 @@ const MODES: { id: BreakMode; label: string }[] = [
 type SettingsScreenProps = {
   settings: AppSettings | null;
   onToggleAutoStart: () => void;
+  onToggleMiniIndicator: () => void;
 };
 
-export function SettingsScreen({ settings, onToggleAutoStart }: SettingsScreenProps) {
+export function SettingsScreen({ settings, onToggleAutoStart, onToggleMiniIndicator }: SettingsScreenProps) {
   const [mode, setMode] = useState<BreakMode>('off');
 
   useEffect(() => {
@@ -63,6 +64,10 @@ export function SettingsScreen({ settings, onToggleAutoStart }: SettingsScreenPr
           />
           Bilgisayar açılınca başlat
           {settings && !settings.autoStartSupported && <span className="muted small"> (bu platformda yok)</span>}
+        </label>
+        <label className="row">
+          <input type="checkbox" checked={settings?.miniIndicator ?? true} onChange={onToggleMiniIndicator} />
+          Pencere kapanınca mini göstergeyi göster
         </label>
       </section>
 
