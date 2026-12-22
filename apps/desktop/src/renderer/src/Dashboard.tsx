@@ -10,6 +10,7 @@ import {
   shiftMonth,
   type MonthCell,
 } from './calendar';
+import { FaceMark } from './shell';
 
 type DashboardProps = {
   signedIn: boolean;
@@ -23,6 +24,11 @@ type DashboardProps = {
   markedDates: readonly string[];
   fatigueScore: number | null;
   fatigueNote: string | null;
+  lastAlert: string | null;
+  alertNote: string | null;
+  markedFalse: boolean;
+  onDismissAlert: () => void;
+  onMarkFalse: () => void;
   onRefresh: () => void;
   onOpenLive: () => void;
   onSelectDate: (date: string) => void;
@@ -47,6 +53,11 @@ export function Dashboard({
   markedDates,
   fatigueScore,
   fatigueNote,
+  lastAlert,
+  alertNote,
+  markedFalse,
+  onDismissAlert,
+  onMarkFalse,
   onRefresh,
   onOpenLive,
   onSelectDate,
@@ -65,10 +76,28 @@ export function Dashboard({
           <p className="small">{day ? day.dateLabel : 'Giriş yapılınca seçilen günün ölçümleri gelir.'}</p>
         </div>
         <button type="button" onClick={onOpenLive}>
-          Ölçüm ekranı
+          Kalibrasyon
         </button>
       </div>
-      {!signedIn && <p>Skoru görmek için ölçüm ekranındaki sunucu kartından giriş yap.</p>}
+      {lastAlert && (
+        <div className="alert-strip" role="status">
+          <FaceMark size={40} />
+          <div>
+            <strong>Dikkat</strong>
+            <p>{lastAlert}</p>
+            {alertNote && <p className="small">{alertNote}</p>}
+          </div>
+          <button type="button" onClick={onDismissAlert}>
+            Tamam
+          </button>
+          {!markedFalse && (
+            <button type="button" onClick={onMarkFalse}>
+              Bu yanlıştı
+            </button>
+          )}
+        </div>
+      )}
+      {!signedIn && <p>Skoru görmek için kalibrasyon ekranındaki sunucu kartından giriş yap.</p>}
       <section className="calendar-card" aria-label="Takvim">
         <div className="calendar-head">
           <button type="button" onClick={() => onShiftMonth(-1)}>
@@ -116,11 +145,14 @@ export function Dashboard({
         <>
           <div className="dashboard-stats">
             <article className="score-card">
-              <span>Günlük skor</span>
-              <strong>
-                {day.score}
-                <small>/100</small>
-              </strong>
+              <FaceMark size={68} />
+              <div>
+                <span>Günlük skor</span>
+                <strong>
+                  {day.score}
+                  <small>/100</small>
+                </strong>
+              </div>
             </article>
             <div className="stat-grid">
               <article>
