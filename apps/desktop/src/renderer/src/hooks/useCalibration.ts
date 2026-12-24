@@ -6,6 +6,7 @@ import {
   type CalibrationRejection,
   type CalibrationSample,
 } from '../calibration';
+import { calibrationLight } from '../light';
 
 export type CalibrationPhase = 'idle' | 'running' | 'saved' | 'rejected';
 
@@ -13,9 +14,16 @@ export type CalibrationPhase = 'idle' | 'running' | 'saved' | 'rejected';
  * Collects live samples for five seconds, then keeps the profile only when the sit is upright.
  * A rejected sit does not replace a profile that was already saved.
  */
-export function useCalibration(live: boolean, sample: CalibrationSample | null, frameSeq: number) {
+export function useCalibration(
+  live: boolean,
+  sample: CalibrationSample | null,
+  frameSeq: number,
+  brightness: number | null,
+) {
   const samplesRef = useRef<CalibrationSample[]>([]);
+  const lightRef = useRef<number[]>([]);
   const sampleRef = useRef(sample);
+  const brightnessRef = useRef(brightness);
   const timerRef = useRef<number | null>(null);
   const [phase, setPhase] = useState<CalibrationPhase>('idle');
   const [profile, setProfile] = useState<CalibrationProfile | null>(null);
@@ -24,6 +32,7 @@ export function useCalibration(live: boolean, sample: CalibrationSample | null, 
   const [now, setNow] = useState(0);
 
   sampleRef.current = sample;
+  brightnessRef.current = brightness;
 
   const stopTimer = () => {
     if (timerRef.current != null) {
@@ -45,11 +54,14 @@ export function useCalibration(live: boolean, sample: CalibrationSample | null, 
     if (phase !== 'running' || !live) return;
     const current = sampleRef.current;
     if (current) samplesRef.current.push(current);
+    const luma = brightnessRef.current;
+    if (luma != null) lightRef.current.push(luma);
   }, [phase, live, frameSeq]);
 
   const start = () => {
     stopTimer();
     samplesRef.current = [];
+    lightRef.current = [];
     setReason(null);
     setPhase('running');
     const started = performance.now();
@@ -57,10 +69,15 @@ export function useCalibration(live: boolean, sample: CalibrationSample | null, 
     setNow(started);
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
+      const light = calibrationLight(lightRef.current);
       const outcome = finishCalibration(samplesRef.current);
       samplesRef.current = [];
+      lightRef.current = [];
       setStartedAt(null);
-      if (outcome.ok) {
+      if (light === 'dark') {
+        setReason('dark');
+        setPhase('rejected');
+      } else if (outcome.ok) {
         setProfile(outcome.profile);
         setReason(null);
         setPhase('saved');
@@ -74,6 +91,7 @@ export function useCalibration(live: boolean, sample: CalibrationSample | null, 
   const cancel = () => {
     stopTimer();
     samplesRef.current = [];
+    lightRef.current = [];
     setStartedAt(null);
     setReason(null);
     setPhase(profile ? 'saved' : 'idle');
