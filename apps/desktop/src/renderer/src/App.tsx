@@ -47,6 +47,7 @@ export function App() {
     ear,
     blinksInLastMinute,
     fatigue,
+    brightness,
   } = useMediaPipe(videoRef, cameraStatus === 'live');
   const [breakState, setBreakState] = useState<BreakPolicyState>(() => createBreakPolicyState('smart'));
   const [selfFatigueRating, setSelfFatigueRating] = useState<number | null>(null);
@@ -55,7 +56,7 @@ export function App() {
     live && neckRatio != null && shoulderTilt != null && distanceCm != null && noseShoulderDrop != null
       ? { neckRatio, shoulderTilt, distanceCm, noseShoulderDrop }
       : null;
-  const calibration = useCalibration(live, sample, frameSeq);
+  const calibration = useCalibration(live, sample, frameSeq, brightness);
   const recording = useRecording(live, live ? { neckRatio, shoulderTilt, distanceCm, noseShoulderDrop } : null);
   const upload = useMetricsUpload(
     live,
@@ -374,6 +375,11 @@ export function App() {
             {calibration.phase === 'rejected' && calibration.reason === 'incomplete' && (
               <div className="banner banner-error" role="status">
                 Omuzlar bu 5 saniyede okunamadı. Dik oturup kameraya dön ve tekrar dene.
+              </div>
+            )}
+            {calibration.phase === 'rejected' && calibration.reason === 'dark' && (
+              <div className="banner banner-error" role="status">
+                Işık zayıf. Lambayı açıp tekrar dene. Görüntü kaydedilmez.
               </div>
             )}
             <div className="topbar-actions" style={{ marginTop: 10 }}>

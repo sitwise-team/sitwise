@@ -35,7 +35,7 @@ export type CalibrationProfile = {
   noseShoulderDropMean: number;
 };
 
-export type CalibrationRejection = 'slouch' | 'incomplete';
+export type CalibrationRejection = 'slouch' | 'incomplete' | 'dark';
 
 export type CalibrationOutcome =
   { ok: true; profile: CalibrationProfile } | { ok: false; reason: CalibrationRejection };

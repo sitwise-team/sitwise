@@ -9,6 +9,7 @@ import {
   type FatigueMemory,
 } from '../fatigue';
 import { featuresFromFrame } from '../features';
+import { meanLuma } from '../light';
 
 const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm';
 const FACE_MODEL =
@@ -29,6 +30,7 @@ export type MediaPipeState = {
   ear: number | null;
   blinksInLastMinute: number;
   fatigue: FatigueAssessment;
+  brightness: number | null;
   ready: boolean;
   error: string | null;
 };
@@ -46,6 +48,7 @@ const initialState: MediaPipeState = {
   ear: null,
   blinksInLastMinute: 0,
   fatigue: assessFatigue(emptyFatigueMemory()),
+  brightness: null,
   ready: false,
   error: null,
 };
@@ -61,6 +64,7 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
   const blinkRef = useRef<BlinkMemory>(emptyBlinkMemory);
   const fatigueRef = useRef<FatigueMemory>(emptyFatigueMemory());
   const timestampRef = useRef(0);
+  const lightCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const created: { face: FaceLandmarker | null; pose: PoseLandmarker | null } = { face: null, pose: null };
@@ -160,6 +164,7 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
           blinksInLastMinute: blinks,
         });
         const fatigue = assessFatigue(fatigueRef.current);
+        const brightness = readBrightness(video, lightCanvasRef);
         setState((s) => ({
           ...s,
           fps: frames > 0 ? (frames * 1000) / (now - windowStart) : 0,
@@ -174,6 +179,7 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
           ear: features.ear,
           blinksInLastMinute: blinks,
           fatigue,
+          brightness,
         }));
         if (now - windowStart >= 1000) {
           frames = 0;
@@ -192,4 +198,16 @@ export function useMediaPipe(videoRef: RefObject<HTMLVideoElement | null>, enabl
   }, [enabled, state.ready, videoRef]);
 
   return state;
+}
+
+/** Reads a small copy of the live frame. The pixels are not stored. */
+function readBrightness(video: HTMLVideoElement, canvasRef: { current: HTMLCanvasElement | null }): number | null {
+  const canvas = canvasRef.current ?? document.createElement('canvas');
+  canvasRef.current = canvas;
+  canvas.width = 64;
+  canvas.height = 48;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return meanLuma(context.getImageData(0, 0, canvas.width, canvas.height).data);
 }
