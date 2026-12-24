@@ -19,8 +19,9 @@ import { useCamera } from './hooks/useCamera';
 import { useMediaPipe } from './hooks/useMediaPipe';
 import { useMetricsUpload } from './hooks/useMetricsUpload';
 import { useRecording } from './hooks/useRecording';
-import { POSTURE_ALERT_TEXT } from '../../shared/postureAlert';
+import { POSTURE_ALERT_TEXT, type PostureAlertKind } from '../../shared/postureAlert';
 import { emptyAlertMemory, observeAlert } from './alert';
+import { correctiveExercise } from './exercise';
 import { dateFromLocalString, monthCells, monthRange } from './calendar';
 import { Dashboard } from './Dashboard';
 import { deskAdvice } from './deskAdvice';
@@ -97,6 +98,7 @@ export function App() {
   const alertsOn = live && calibration.phase !== 'running' && recording.phase !== 'running';
   const alertMemory = useRef(emptyAlertMemory);
   const [lastAlert, setLastAlert] = useState<string | null>(null);
+  const [lastAlertKind, setLastAlertKind] = useState<PostureAlertKind | null>(null);
   const [alertId, setAlertId] = useState<string | null>(null);
   const [alertNote, setAlertNote] = useState<string | null>(null);
   const [markedFalse, setMarkedFalse] = useState(false);
@@ -114,6 +116,7 @@ export function App() {
     alertMemory.current = decision.memory;
     if (!decision.notify) return;
     setLastAlert(POSTURE_ALERT_TEXT[decision.notify]);
+    setLastAlertKind(decision.notify);
     setAlertId(null);
     setMarkedFalse(false);
     setAlertNote(null);
@@ -319,6 +322,7 @@ export function App() {
               <dt>Son uyarı</dt>
               <dd>
                 {lastAlert ?? '—'}
+                {lastAlertKind && <div className="small">{correctiveExercise(lastAlertKind)}</div>}
                 {lastAlert && !markedFalse && (
                   <button type="button" onClick={() => void markFalse()} style={{ marginLeft: 8 }}>
                     Yanlış uyarı
